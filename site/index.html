@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offroad Semantic Segmentation</title>
+  <meta name="description" content="Semantic segmentation of off-road desert scenes that generalises to an unseen environment: frozen DINOv3 ViT-L/16 + Rein adapters + DPT decoder, trained on synthetic Falcon data.">
+  <meta name="theme-color" content="#f4f2ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Offroad Semantic Segmentation">
+  <meta property="og:description" content="Train on one synthetic desert, segment another. DINOv3 + Rein + DPT, 0.4516 present-class mIoU on an unseen environment.">
+  <meta property="og:image" content="/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>document.documentElement.classList.add('js');try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/lenis.css">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preload" as="image" href="/assets/samples/0000060_in.webp">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="guides" aria-hidden="true"><div class="wrap"><i></i><i></i><i></i><i></i></div></div>
+
+  <header class="top" id="top">
+    <div class="wrap top__in">
+      <a class="brand" href="#hero" aria-label="Back to top">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="0.5" y="0.5" width="19" height="19" fill="none" stroke="currentColor"/><path d="M0.5 19.5 L19.5 0.5" stroke="currentColor"/><rect x="11" y="11" width="6" height="6" fill="var(--b)"/></svg>
+        <span>OFFROAD/SEG</span>
+      </a>
+      <nav class="nav" id="nav" aria-label="Sections">
+        <a href="#problem"><b>01</b>Problem</a>
+        <a href="#method"><b>02</b>Method</a>
+        <a href="#results"><b>03</b>Results</a>
+        <a href="#gap"><b>04</b>Gap</a>
+        <a href="#samples"><b>05</b>Samples</a>
+        <a href="#findings"><b>06</b>Findings</a>
+      </nav>
+      <div class="top__act">
+        <a class="iconbtn" href="https://github.com/Vishalk1604/Offroad_Semantic_Segmentation" target="_blank" rel="noopener" aria-label="Source code on GitHub">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        </a>
+        <button class="iconbtn" id="themeBtn" type="button" aria-label="Toggle colour theme">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor"/><path d="M8 1.5 A6.5 6.5 0 0 1 8 14.5 Z" fill="currentColor"/></svg>
+        </button>
+        <button class="iconbtn menubtn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1 4.5h14M1 11.5h14" stroke="currentColor"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="progress" aria-hidden="true"><i id="progress"></i></div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============================== HERO ============================== -->
+    <section class="hero" id="hero">
+      <div class="wrap">
+        <div class="hero__meta mono" data-reveal>
+          <span>Semantic segmentation</span><span>Domain generalisation</span><span>Falcon synthetic data</span>
+        </div>
+        <h1 class="hero__title" data-reveal>
+          <span class="line">Train on one desert.</span>
+          <span class="line line--2">Segment another.</span>
+        </h1>
+        <div class="hero__grid">
+          <p class="lede" data-reveal>Pixel-level scene understanding for off-road vehicles. The model learns from one synthetic desert and is scored on a second desert it has never seen, built on a frozen <strong>DINOv3 ViT-L/16</strong> with <strong>Rein</strong> adapters and a <strong>DPT</strong> decoder, and trained on a single 8&nbsp;GB RTX&nbsp;5060.</p>
+          <div class="hero__cta" data-reveal>
+            <a class="btn btn--solid" href="#results">See the results <span aria-hidden="true">↓</span></a>
+            <a class="btn" href="https://github.com/Vishalk1604/Offroad_Semantic_Segmentation" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+
+        <figure class="viewer viewer--hero" id="heroViewer" data-reveal>
+          <div class="viewer__bar mono">
+            <span class="tag">Input</span>
+            <span class="viewer__title">Test image 0000060 · env B (unseen)</span>
+            <span class="tag tag--b">Prediction · M3</span>
+          </div>
+          <div class="compare" data-compare>
+            <img class="compare__base" src="/assets/samples/0000060_in.webp" width="960" height="540" alt="Unseen desert test scene: dry grass, scattered rocks and bushes under an overcast sky">
+            <img class="compare__top" src="/assets/samples/0000060_pr.webp" width="960" height="540" alt="Model prediction for the same scene, coloured by class">
+            <div class="compare__handle" role="slider" tabindex="0" aria-label="Comparison position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span><svg viewBox="0 0 16 8" width="14" height="7" aria-hidden="true"><path d="M5 .5 1.5 4 5 7.5M11 .5 14.5 4 11 7.5" fill="none" stroke="#111"/></svg></span></div>
+            <div class="probe" aria-hidden="true"></div>
+            <i class="crop crop--tl"></i><i class="crop crop--tr"></i><i class="crop crop--bl"></i><i class="crop crop--br"></i>
+          </div>
+          <figcaption class="readout mono" aria-live="polite">
+            <span class="readout__xy">x ——— y ———</span>
+            <span class="readout__cls"><em>GT</em><i class="sw"></i><b data-gt>Hover the image</b></span>
+            <span class="readout__cls"><em>Pred</em><i class="sw"></i><b data-pr>—</b></span>
+          </figcaption>
+        </figure>
+
+        <dl class="kpis">
+          <div class="kpi" data-reveal>
+            <dt>Test mIoU · unseen env B</dt>
+            <dd><span class="kpi__v" data-count="0.4516" data-dec="4">0.4516</span></dd>
+            <p>7 present classes, with test-time augmentation</p>
+          </div>
+          <div class="kpi" data-reveal>
+            <dt>Validation mIoU · env A</dt>
+            <dd><span class="kpi__v" data-count="0.6956" data-dec="4">0.6956</span></dd>
+            <p>all 10 classes, in-domain</p>
+          </div>
+          <div class="kpi" data-reveal>
+            <dt>Trainable parameters</dt>
+            <dd><span class="kpi__v" data-count="30.5" data-dec="1">30.5</span><small>M</small></dd>
+            <p>on a frozen 333M-parameter backbone</p>
+          </div>
+          <div class="kpi" data-reveal>
+            <dt>Unseen test images</dt>
+            <dd><span class="kpi__v" data-count="1002" data-dec="0" data-sep="1">1,002</span></dd>
+            <p>never used for training or model selection</p>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ============================== 01 PROBLEM ============================== -->
+    <section class="sec" id="problem">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>01</b><span>The problem</span></div>
+          <h2 data-reveal>The test set is a different desert.</h2>
+          <p class="lede" data-reveal>Training uses 2,857 images from desert environment A. Scoring uses 1,002 images from environment B, with different terrain, light, rock and vegetation. Nothing from B is seen during training, so this is a domain-generalisation problem, not just a segmentation task.</p>
+        </header>
+
+        <div class="envs">
+          <div class="env" data-reveal>
+            <div class="env__head mono"><span class="key key--a"></span>Env A · train + val<b>2,857 + 317</b></div>
+            <div class="env__imgs">
+              <img src="/assets/domains/a1.webp" width="960" height="540" loading="lazy" alt="Environment A: grassy hillside under a bright blue sky">
+              <img src="/assets/domains/a2.webp" width="960" height="540" loading="lazy" alt="Environment A: dry bushes on a sandy ridge">
+              <img src="/assets/domains/a3.webp" width="960" height="540" loading="lazy" alt="Environment A: Joshua trees and dry grass">
+            </div>
+          </div>
+          <div class="env" data-reveal>
+            <div class="env__head mono"><span class="key key--b"></span>Env B · test (unseen)<b>1,002</b></div>
+            <div class="env__imgs">
+              <img src="/assets/domains/b1.webp" width="960" height="540" loading="lazy" alt="Environment B: flat rocky plain with dry grass tufts">
+              <img src="/assets/domains/b2.webp" width="960" height="540" loading="lazy" alt="Environment B: reddish ground scattered with flat rocks">
+              <img src="/assets/domains/b3.webp" width="960" height="540" loading="lazy" alt="Environment B: rock field with dry bushes under an overcast sky">
+            </div>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="panel" data-reveal>
+            <div class="panel__head">
+              <h3>Where the pixels are</h3>
+              <p>Share of all labelled pixels per class. Computed over every mask in both environments.</p>
+              <div class="legend mono"><span><i class="key key--a"></i>Env A · train</span><span><i class="key key--b"></i>Env B · test</span></div>
+            </div>
+            <div class="chart" id="chartShare" role="img" aria-label="Class pixel share, env A versus env B. Rocks rise from 1.2 percent to 18.1 percent of pixels, Landscape from 24.4 to 43.2 percent, Sky falls from 37.6 to 18.0 percent. Lush Bushes, Trees nearly vanish and Ground Clutter, Flowers and Logs are absent from env B."></div>
+          </div>
+          <aside class="notes">
+            <div class="note" data-reveal>
+              <span class="note__big">×15</span>
+              <p><strong>Rocks</strong> go from 1.2% of training pixels to 18.1% of test pixels, and they look different: redder, flatter, more fragmented.</p>
+            </div>
+            <div class="note" data-reveal>
+              <span class="note__big">3 / 10</span>
+              <p><strong>Ground Clutter, Flowers and Logs</strong> never appear in the 1,002 test images. The primary metric therefore averages IoU over the <strong>7 classes present</strong>, the standard convention; all-class mIoU is reported alongside.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="classes" data-reveal>
+          <div class="classes__head">
+            <h3>10 classes</h3>
+            <p>Raw 16-bit mask IDs mapped to training indices. The starter scripts' value map left out <strong>Flowers (600)</strong> and silently folded it into background; it is restored as index 5.</p>
+          </div>
+          <ul class="classes__grid" id="classList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 02 METHOD ============================== -->
+    <section class="sec" id="method">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>02</b><span>Method</span></div>
+          <h2 data-reveal>A frozen foundation model, lightly adapted.</h2>
+          <p class="lede" data-reveal>Self-supervised foundation features carry across domains far better than supervised ones. So the 333M-parameter backbone never changes, and only about 30.5M parameters of adapters and decoder learn the task. That keeps the generality the unseen desert depends on, and it fits in 8&nbsp;GB.</p>
+        </header>
+
+        <div class="arch" data-reveal>
+          <ol class="arch__flow" id="archFlow" role="tablist" aria-label="Architecture stages">
+            <li><button role="tab" aria-selected="false" data-k="input"><span class="mono">In</span><b>RGB image</b><em>576 × 1024</em></button></li>
+            <li class="is-frozen"><button role="tab" aria-selected="true" data-k="backbone"><span class="mono">Frozen</span><b>DINOv3 ViT-L/16</b><em>333M params</em></button></li>
+            <li class="is-train"><button role="tab" aria-selected="false" data-k="rein"><span class="mono">Trainable</span><b>Rein adapters</b><em>4 tapped layers</em></button></li>
+            <li class="is-train"><button role="tab" aria-selected="false" data-k="dpt"><span class="mono">Trainable</span><b>DPT decoder</b><em>multi-scale fusion</em></button></li>
+            <li><button role="tab" aria-selected="false" data-k="out"><span class="mono">Out</span><b>Class mask</b><em>10 classes</em></button></li>
+          </ol>
+          <div class="arch__detail" id="archDetail" role="tabpanel" aria-live="polite"></div>
+        </div>
+
+        <div class="recipe">
+          <div class="recipe__col" data-reveal>
+            <h3>Objective</h3>
+            <p class="formula mono">L = CE<sub>w</sub> + Dice + Lovász + λ · KL<sub>sym</sub>(p<sub>v1</sub> ‖ p<sub>v2</sub>)</p>
+            <p>Weighted cross-entropy for per-pixel accuracy, Dice and Lovász-Softmax to optimise overlap (the thing IoU measures) directly, and a two-view consistency term: two photometric views of one crop must agree, which pushes the model to ignore colour and lighting.</p>
+          </div>
+          <dl class="spec" data-reveal>
+            <div><dt>Optimiser</dt><dd>AdamW · lr 1e-4 · wd 0.01 · cosine, 2-epoch warmup</dd></div>
+            <div><dt>Batch</dt><dd>2 × 2 gradient accumulation</dd></div>
+            <div><dt>Schedule</dt><dd>100 epochs · best checkpoint by val mIoU</dd></div>
+            <div><dt>Weights</dt><dd>EMA, decay 0.999</dd></div>
+            <div><dt>Precision</dt><dd>bf16 autocast</dd></div>
+            <div><dt>Augment</dt><dd>wide scale-jitter · photometric · fog / shadow / flare · blur / noise · occlusion</dd></div>
+            <div><dt>Inference</dt><dd>h-flip + multi-scale test-time augmentation</dd></div>
+            <div><dt>Hardware</dt><dd>RTX 5060 8 GB · Blackwell sm_120 · PyTorch nightly cu128</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 03 RESULTS ============================== -->
+    <section class="sec" id="results">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>03</b><span>Results</span></div>
+          <h2 data-reveal>Four milestones, one result of record.</h2>
+          <p class="lede" data-reveal>Each milestone changed one big thing. <strong>M3</strong> is the result of record; <strong>M4</strong> is kept as a documented negative result. Select a row to update the charts below.</p>
+        </header>
+
+        <div class="board" data-reveal>
+          <table class="board__t" id="board">
+            <thead>
+              <tr><th scope="col">Milestone</th><th scope="col"><i class="key key--a"></i>Val mIoU <small>env A</small></th><th scope="col"><i class="key key--b"></i>Test mIoU <small>present</small></th><th scope="col">Test mIoU <small>all 10</small></th><th scope="col">Test pixel acc.</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p class="foot mono">M1 test mIoU was measured with the starter script's evaluation and has no present-class figure. M4 all-10 uses the 10-class denominator (0.3125) for comparability.</p>
+        </div>
+
+        <div class="grid2">
+          <div class="panel" data-reveal>
+            <div class="panel__head">
+              <h3>Per-class IoU · <span id="pcTitle">M3</span></h3>
+              <p id="pcSub">Validation (env A) against test (env B). Classes ordered by their share of test pixels.</p>
+              <div class="legend mono"><span><i class="key key--a"></i>Val · env A</span><span><i class="key key--b"></i>Test · env B</span></div>
+            </div>
+            <div class="chart" id="chartClass" role="img" aria-label="Per-class IoU for the selected milestone, validation versus test."></div>
+          </div>
+          <div class="panel" data-reveal>
+            <div class="panel__head">
+              <h3>Validation mIoU per epoch</h3>
+              <p>Env A, all four runs. The selected milestone is highlighted; hover to read every run at one epoch.</p>
+              <div class="legend mono" id="curveLegend"></div>
+            </div>
+            <div class="chart" id="chartCurves" role="img" aria-label="Validation mIoU per epoch. M1 reaches 0.297 in 10 epochs, M2 0.651 in 50, M3 0.696 in 100, M4 0.668 in 100."></div>
+          </div>
+        </div>
+
+        <div class="panel panel--cm" data-reveal>
+          <div class="panel__head">
+            <h3>Where test pixels go · M3 confusion matrix</h3>
+            <p>Rows are the ground-truth class, columns the prediction, each row normalised to 1. Only the 7 classes present in env B have rows. Hover a cell for the full label.</p>
+          </div>
+          <div class="cm" id="cm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 04 GAP ============================== -->
+    <section class="sec" id="gap">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>04</b><span>The domain gap</span></div>
+          <h2 data-reveal>In-domain is solved. Transfer is the open problem.</h2>
+          <p class="lede" data-reveal>On validation every class is learned, including the rare ones. On the unseen desert, classes defined by geometry transfer almost without loss. The two whose appearance and scale change most collapse. The 0.696 → 0.452 drop is a generalisation gap, not a capacity gap.</p>
+        </header>
+
+        <div class="split split--gap">
+          <div class="panel" data-reveal>
+            <div class="panel__head">
+              <h3>Val → test IoU per class · M3</h3>
+              <p>Each line runs from env A validation to env B test. Sorted by drop.</p>
+              <div class="legend mono"><span><i class="dot dot--a"></i>Val · env A</span><span><i class="dot dot--b"></i>Test · env B</span></div>
+            </div>
+            <div class="chart" id="chartGap" role="img" aria-label="Validation to test IoU per class for M3. Lush Bushes drops from 0.734 to 0.001, Rocks from 0.591 to 0.057, Trees from 0.888 to 0.459; Sky and Landscape barely change."></div>
+          </div>
+          <aside class="notes">
+            <div class="note" data-reveal>
+              <span class="note__big">53%</span>
+              <p>of test <strong>Rocks</strong> pixels are predicted as <strong>Ground Clutter</strong>, a class that never appears in env B. The model recognises "small stuff on the ground", but the rock appearance is new.</p>
+            </div>
+            <div class="note" data-reveal>
+              <span class="note__big">7,720</span>
+              <p>pixels of <strong>Lush Bushes</strong> in the whole test set (0.0015%). It still counts as one of seven classes in the mean: excluding it would lift present-class mIoU from 0.452 to 0.527. The reported metric keeps it.</p>
+            </div>
+            <div class="note" data-reveal>
+              <span class="note__big">0.980</span>
+              <p><strong>Sky</strong> on the unseen desert (0.988 in-domain). <strong>Landscape</strong> holds 0.716 against 0.717. Large, geometry-defined regions carry over almost exactly.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 05 SAMPLES ============================== -->
+    <section class="sec" id="samples">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>05</b><span>Samples</span></div>
+          <h2 data-reveal>See it on the unseen desert.</h2>
+          <p class="lede" data-reveal>Eight test scenes, plus the eight images where M3 scores lowest. Switch views, drag to compare, and hover anywhere to read the ground-truth and predicted class at that pixel.</p>
+        </header>
+
+        <div class="gallery" data-reveal>
+          <div class="gallery__bar">
+            <div class="seg mono" role="tablist" aria-label="Sample set" id="setTabs">
+              <button role="tab" aria-selected="true" data-set="sample">Test scenes</button>
+              <button role="tab" aria-selected="false" data-set="failure">Hardest cases</button>
+            </div>
+            <div class="seg mono" role="radiogroup" aria-label="View" id="modeTabs">
+              <button role="radio" aria-checked="true" data-mode="compare">Compare</button>
+              <button role="radio" aria-checked="false" data-mode="in">Input</button>
+              <button role="radio" aria-checked="false" data-mode="gt">Truth</button>
+              <button role="radio" aria-checked="false" data-mode="pr">Prediction</button>
+              <button role="radio" aria-checked="false" data-mode="overlay">Overlay</button>
+            </div>
+          </div>
+
+          <figure class="viewer" id="galViewer">
+            <div class="viewer__bar mono">
+              <span class="tag" id="galLeft">Ground truth</span>
+              <span class="viewer__title" id="galTitle">—</span>
+              <span class="tag tag--b" id="galRight">Prediction · M3</span>
+            </div>
+            <div class="compare" data-compare data-mode="compare">
+              <img class="compare__in" alt="" width="960" height="540">
+              <img class="compare__base" alt="" width="960" height="540">
+              <img class="compare__top" alt="" width="960" height="540">
+              <div class="compare__handle" role="slider" tabindex="0" aria-label="Comparison position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span><svg viewBox="0 0 16 8" width="14" height="7" aria-hidden="true"><path d="M5 .5 1.5 4 5 7.5M11 .5 14.5 4 11 7.5" fill="none" stroke="#111"/></svg></span></div>
+              <div class="probe" aria-hidden="true"></div>
+              <i class="crop crop--tl"></i><i class="crop crop--tr"></i><i class="crop crop--bl"></i><i class="crop crop--br"></i>
+            </div>
+            <figcaption class="readout mono" aria-live="polite">
+              <span class="readout__xy">x ——— y ———</span>
+              <span class="readout__cls"><em>GT</em><i class="sw"></i><b data-gt>Hover the image</b></span>
+              <span class="readout__cls"><em>Pred</em><i class="sw"></i><b data-pr>—</b></span>
+            </figcaption>
+          </figure>
+
+          <div class="thumbs" id="thumbs" role="listbox" aria-label="Choose a test image"></div>
+          <div class="classes__mini mono" id="miniLegend" aria-label="Class colours"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 06 FINDINGS ============================== -->
+    <section class="sec" id="findings">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>06</b><span>Findings</span></div>
+          <h2 data-reveal>What didn't work, and why.</h2>
+          <p class="lede" data-reveal>M4 added three research-backed domain-generalisation techniques to M3. It came in slightly lower on both splits: val 0.6956 → 0.6676, test 0.4516 → 0.4465. The post-mortem is the most useful result of the project.</p>
+        </header>
+
+        <div class="techs" data-reveal>
+          <div class="tech"><span class="mono">+ PASTA</span><p>Perturbs the Fourier amplitude (style and texture) and keeps the phase (semantics).</p><a class="mono" href="https://arxiv.org/abs/2212.00979" target="_blank" rel="noopener">arXiv 2212.00979 ↗</a></div>
+          <div class="tech"><span class="mono">+ Rocks copy-paste</span><p>Pastes rock regions scaled 1.5–3× to manufacture env-B-like rock fields.</p><a class="mono" href="https://arxiv.org/abs/2012.07177" target="_blank" rel="noopener">arXiv 2012.07177 ↗</a></div>
+          <div class="tech"><span class="mono">+ Decoder dropout</span><p>Dropout2d(0.1) before the final conv, with weight decay raised to 0.05 and the consistency and Lovász weights to 2.0 and 1.5.</p></div>
+        </div>
+
+        <ol class="lessons">
+          <li data-reveal>
+            <span class="mono">01</span>
+            <div><h3>Over-regularised under a fixed budget</h3>
+            <p>Each technique is sound on its own. Stacked together on the same 100-epoch schedule and learning rate, they pushed the model from overfitting environment A to under-fitting it. Val mIoU dropping 0.696 → 0.668 is the signature.</p></div>
+          </li>
+          <li data-reveal>
+            <span class="mono">02</span>
+            <div><h3>Copy-paste fixed scale, not appearance</h3>
+            <p>Pasting env-A rocks raised their frequency and size, but env-B rocks differ mainly in colour and fine texture, which pasting env-A pixels cannot create. Test Rocks barely moved: 0.057 → 0.063.</p></div>
+          </li>
+          <li data-reveal>
+            <span class="mono">03</span>
+            <div><h3>PASTA is global; the gap is class-specific</h3>
+            <p>Amplitude perturbation restyles the whole image. The remaining gap is concentrated in two classes, so a global augmentation spreads its effect across pixels that already transfer.</p></div>
+          </li>
+          <li data-reveal>
+            <span class="mono">04</span>
+            <div><h3>What remains is distribution shift, not capacity</h3>
+            <p>On validation every class is already learned. Source-side augmentation can curb overfitting but cannot manufacture the target distribution. Closing the gap needs signal from env B itself, such as self-training on unlabelled test-domain images (Rein++) or test-time adaptation.</p></div>
+          </li>
+        </ol>
+
+        <div class="panel" data-reveal>
+          <div class="panel__head">
+            <h3>Per-class test IoU · M3 → M4</h3>
+            <p>The one clear gain was Dry Bushes. Everything else moved within a few hundredths.</p>
+          </div>
+          <div class="delta" id="delta"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== 07 ENGINEERING ============================== -->
+    <section class="sec sec--last" id="notes">
+      <div class="wrap">
+        <header class="sec__head">
+          <div class="sec__label mono" data-reveal><b>07</b><span>Engineering notes</span></div>
+          <h2 data-reveal>Details that mattered.</h2>
+        </header>
+        <div class="eng">
+          <div class="eng__c" data-reveal><span class="mono">sm_120</span><h3>Blackwell needs CUDA 12.8+</h3><p>The RTX 5060 is a Blackwell GPU. The starter installer pinned CUDA 11.8 and would not run, so training uses a PyTorch nightly built for cu128.</p></div>
+          <div class="eng__c" data-reveal><span class="mono">600 → 5</span><h3>A class went missing</h3><p>The starter value map dropped Flowers and invented an unused background class. The label space is now the 10 real classes.</p></div>
+          <div class="eng__c" data-reveal><span class="mono">nearest</span><h3>Masks are not images</h3><p>The baseline resized masks bilinearly, which invents label values at boundaries. Masks are now resized with nearest-neighbour interpolation.</p></div>
+          <div class="eng__c" data-reveal><span class="mono">7 / 10</span><h3>A metric that can be won</h3><p>Averaging over classes absent from the test set scores them as zero no matter what the model does. Present-class mIoU is primary; all-class is still reported.</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot-site">
+    <div class="wrap">
+      <div class="foot-site__top">
+        <p class="foot-site__big">Offroad semantic<br>segmentation.</p>
+        <a class="btn btn--solid" href="https://github.com/Vishalk1604/Offroad_Semantic_Segmentation" target="_blank" rel="noopener">View the repository <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="refs">
+        <h3 class="mono">References</h3>
+        <ul>
+          <li><a href="https://arxiv.org/abs/2508.10104" target="_blank" rel="noopener">DINOv3</a>, Siméoni et al., 2025</li>
+          <li><a href="https://arxiv.org/abs/2304.07193" target="_blank" rel="noopener">DINOv2</a>, Oquab et al., 2023</li>
+          <li><a href="https://arxiv.org/abs/2312.04265" target="_blank" rel="noopener">Rein: Stronger, Fewer &amp; Superior</a>, CVPR 2024</li>
+          <li><a href="https://arxiv.org/abs/2508.01667" target="_blank" rel="noopener">Rein++</a>, 2025</li>
+          <li><a href="https://arxiv.org/abs/2103.13413" target="_blank" rel="noopener">DPT: Vision Transformers for Dense Prediction</a>, 2021</li>
+          <li><a href="https://arxiv.org/abs/1705.08790" target="_blank" rel="noopener">Lovász-Softmax loss</a>, Berman et al., 2018</li>
+          <li><a href="https://arxiv.org/abs/2212.00979" target="_blank" rel="noopener">PASTA</a>, 2022</li>
+          <li><a href="https://arxiv.org/abs/2012.07177" target="_blank" rel="noopener">Simple Copy-Paste</a>, Ghiasi et al., 2021</li>
+          <li><a href="https://arxiv.org/abs/2505.11769" target="_blank" rel="noopener">GOOSE 2025 off-road challenge</a></li>
+        </ul>
+      </div>
+      <div class="foot-site__base mono">
+        <span>Data: Duality AI Falcon synthetic desert environments</span>
+        <a href="#hero">Back to top ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="tip mono" id="tip" role="tooltip" hidden></div>
+
+  <script src="/vendor/lenis.min.js" defer></script>
+  <script src="/js/data.js" defer></script>
+  <script src="/js/generated.js" defer></script>
+  <script src="/js/main.js" defer></script>
+</body>
+</html>
